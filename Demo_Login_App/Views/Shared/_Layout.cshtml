@@ -1,0 +1,323 @@
+﻿﻿
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Demo_Login_App</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/Demo_Login_App.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">Demo_Login_App</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+                        </li>
+                    </ul>
+                    <partial name="_LoginPartial" />
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div class="container">
+        <main role="main" class="pb-3">
+            @RenderBody()
+        </main>
+    </div>
+
+    <footer class="border-top footer text-muted">
+        <div class="container">
+            &copy; 2026 - Demo_Login_App - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+        </div>
+    </footer>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script>
+        window.onpageshow = function(event) {
+            if (event.persisted) {
+                window.location.href = '/Identity/Account/Logout';
+            }
+        };
+
+        var userId = '@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value';
+        if (userId) {
+            history.pushState(null, document.title, location.href);
+            window.addEventListener("popstate", function(event) {
+                window.location.href = '/Identity/Account/Logout';
+            });
+        }
+    </script>
+    <script>
+        (function () {
+            const userId = '@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value';
+            if (!userId) return;
+
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl("/notificationHub")
+                .withAutomaticReconnect()
+                .build();
+
+            async function startConnection() {
+                try {
+                    await connection.start();
+                    await connection.invoke("JoinUserGroup", userId);
+                    console.log("SignalR connected");
+                } catch (err) {
+                    console.error("SignalR connection error:", err);
+                    setTimeout(startConnection, 5000);
+                }
+            }
+
+            let logoutTimer = null;
+            let countdownInterval = null;
+            let idleTimer = null;
+            let wasIdle = false;
+            const IDLE_TIMEOUT = 5000;
+
+            function extendSession() {
+                fetch('/Account/ExtendSession', { method: 'POST', credentials: 'same-origin' })
+                    .then(r => {
+                        if (!r.ok) {
+                            window.location.href = '/Identity/Account/Login';
+                            return Promise.reject('Session expired');
+                        }
+                        return r.json();
+                    })
+                    .then(data => {
+                        if (data && data.expiry) {
+                            document.cookie = 'AuthExpiry=' + encodeURIComponent(data.expiry) + '; path=/;';
+                        }
+                        resetIdleTimer();
+                    })
+                    .catch(() => {
+                        window.location.href = '/Identity/Account/Login';
+                    });
+            }
+
+            function resetIdleTimer() {
+            if (idleTimer) {clearTimeout(idleTimer);/* extendSession(); */}
+
+                idleTimer = setTimeout(function() {
+                    wasIdle = true;
+                    showIdlePopup();
+                }, IDLE_TIMEOUT);
+            }
+
+        function onUserActivity() {
+
+            // If popup is open, ignore activity
+            if (isPopupOpen) return;
+
+            if (wasIdle) {
+                extendSession();
+                wasIdle = false;
+            }
+
+            resetIdleTimer();
+        }
+
+            // function onUserActivity() {
+            //     if (wasIdle) {
+            //         extendSession();
+            //         wasIdle = false;
+            //         const modal = document.getElementById('sessionModal');
+            //         if (modal) modal.remove();
+            //     }
+            //     resetIdleTimer();
+            // }
+
+            // document.addEventListener('mousemove', onUserActivity);
+            // document.addEventListener('mousedown', onUserActivity);
+            // document.addEventListener('keypress', onUserActivity);
+            // document.addEventListener('scroll', onUserActivity);
+            // document.addEventListener('touchstart', onUserActivity);
+
+            resetIdleTimer();
+
+        let isPopupOpen = false;
+        function showIdlePopup() {
+
+            const existingModal = document.getElementById('sessionModal');
+            if (existingModal) return;
+
+            isPopupOpen = true;   // popup is active
+
+            const modalHtml =
+                '<div id="sessionModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;justify-content:center;align-items:center;z-index:9999;">' +
+                '<div style="background:white;padding:30px;border-radius:8px;text-align:center;min-width:350px;box-shadow:0 4px 6px rgba(0,0,0,0.3);">' +
+                '<h4>Session Expiring</h4>' +
+                '<p>Your session will expire in <strong id="autoLogoutCountdown">7</strong> seconds.</p>' +
+                '<p style="color:#666;font-size:0.9em;">Click Extend to keep your session active or Cancel to sign out now.</p>' +
+                '<button id="extendBtn" class="btn btn-primary me-2">Extend Session</button>' +
+                '<button id="cancelBtn" class="btn btn-secondary">Cancel</button>' +
+                '</div></div>';
+
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+            const modal = document.getElementById('sessionModal');
+            const extendBtn = document.getElementById('extendBtn');
+            const cancelBtn = document.getElementById('cancelBtn');
+            const countdownEl = document.getElementById('autoLogoutCountdown');
+
+            // 7-second countdown
+            let remaining = 7;
+            if (countdownEl) countdownEl.textContent = remaining;
+            const countInterval = setInterval(() => {
+                remaining -= 1;
+                if (countdownEl) countdownEl.textContent = remaining;
+                if (remaining <= 0) {
+                    clearInterval(countInterval);
+                }
+            }, 1000);
+
+            // auto-logout after 7s
+            const autoTimer = setTimeout(() => {
+                clearInterval(countInterval);
+                isPopupOpen = false;
+                if (modal) modal.remove();
+                // submit existing logout form if present (preserves antiforgery token)
+                const logoutForm = document.querySelector('form[action*="/Account/Logout"]');
+                if (logoutForm) {
+                    logoutForm.submit();
+                } else {
+                    window.location.href = '/Identity/Account/Login';
+                }
+            }, 7000);
+
+            extendBtn.onclick = function() {
+                clearTimeout(autoTimer);
+                clearInterval(countInterval);
+                isPopupOpen = false;
+                if (modal) modal.remove();
+                extendSession();
+            };
+
+            cancelBtn.onclick = function() {
+                clearTimeout(autoTimer);
+                clearInterval(countInterval);
+                isPopupOpen = false;
+                if (modal) modal.remove();
+                const logoutForm = document.querySelector('form[action*="/Account/Logout"]');
+                if (logoutForm) {
+                    logoutForm.submit();
+                } else {
+                    window.location.href = '/Identity/Account/Login';
+                }
+            };
+        }
+     
+
+            function showSessionModal(secondsRemaining) {
+                const modalHtml =
+                    '<div id="sessionModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;justify-content:center;align-items:center;z-index:9999;">' +
+                    '<div style="background:white;padding:30px;border-radius:8px;text-align:center;min-width:300px;">' +
+                    '<h4>Session Expiring</h4>' +
+                    '<p>Your session will expire in <strong id="countdown">' + secondsRemaining + '</strong> seconds.</p>' +
+                    '<p>Do you want to extend your session?</p>' +
+                    '<button id="extendBtn" class="btn btn-primary me-2">Extend Session</button>' +
+                    '<button id="cancelBtn" class="btn btn-secondary">Cancel</button>' +
+                    '</div></div>';
+
+                document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+                const modal = document.getElementById('sessionModal');
+                const countdownEl = document.getElementById('countdown');
+                const extendBtn = document.getElementById('extendBtn');
+                const cancelBtn = document.getElementById('cancelBtn');
+                let remaining = secondsRemaining;
+
+                countdownInterval = setInterval(function() {
+                    remaining--;
+                    countdownEl.textContent = remaining;
+                    if (remaining <= 0) {
+                        clearInterval(countdownInterval);
+                    }
+                }, 1000);
+
+                extendBtn.onclick = function() {
+                    if (logoutTimer) clearTimeout(logoutTimer);
+                    if (countdownInterval) clearInterval(countdownInterval);
+                    modal.remove();
+
+                    fetch('/Account/ExtendSession', { method: 'POST', credentials: 'same-origin' })
+                        .then(r => {
+                            if (!r.ok) {
+                                window.location.href = '/Identity/Account/Login';
+                                return Promise.reject('Session expired');
+                            }
+                            return r.json();
+                        })
+                        .then(data => {
+                            if (data && data.expiry) {
+                                document.cookie = 'AuthExpiry=' + encodeURIComponent(data.expiry) + '; path=/;';
+                            }
+                            resetIdleTimer();
+                        })
+                        .catch(() => {
+                            window.location.href = '/Identity/Account/Login';
+                        });
+                };
+
+                cancelBtn.onclick = function() {
+                    if (logoutTimer) clearTimeout(logoutTimer);
+                    if (countdownInterval) clearInterval(countdownInterval);
+                    modal.remove();
+                    //window.location.href = '/Account/Logout';
+                };
+            }
+
+            document.addEventListener('mousemove', resetIdleTimer);
+            document.addEventListener('mousedown', resetIdleTimer);
+            document.addEventListener('keypress', resetIdleTimer);
+            document.addEventListener('scroll', resetIdleTimer);
+            document.addEventListener('touchstart', resetIdleTimer);
+
+            resetIdleTimer();
+
+            connection.on("ReceiveLogoutWarning", function (secondsRemaining) {
+                console.log("Logout warning: " + secondsRemaining + " seconds remaining");
+
+                if (logoutTimer) clearTimeout(logoutTimer);
+                if (countdownInterval) clearInterval(countdownInterval);
+
+                const existingModal = document.getElementById('sessionModal');
+                if (existingModal) existingModal.remove();
+
+                showSessionModal(secondsRemaining);
+
+                logoutTimer = setTimeout(function() {
+                    if (countdownInterval) clearInterval(countdownInterval);
+                    const modal = document.getElementById('sessionModal');
+                    if (modal) modal.remove();
+
+                    window.location.href = '/Identity/Account/Logout';
+                }, secondsRemaining * 1000);
+            });
+
+            connection.on("ReceiveSessionExpired", function () {
+                console.log("Session expired");
+                window.location.href = '/Identity/Account/Logout';
+            });
+
+            startConnection();
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,13 @@
+@page
+@model Demo_Login_App.Pages.Account.LogoutModel
+@{
+    ViewData["Title"] = "Log out";
+}
+
+<h2>Log out</h2>
+
+<form method="post">
+    <p>Are you sure you want to log out?</p>
+    <button type="submit">Log out</button>
+    <a asp-page="/Index">Cancel</a>
+</form>
